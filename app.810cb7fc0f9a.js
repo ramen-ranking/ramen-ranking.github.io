@@ -70,9 +70,26 @@ async function openJoke(key) {
   for (const b of SEALED.jokes) { const r = await open(key, b); if (r) return r; }
   return null;
 }
-function keep(key, j) {
-  save(hex(key)); jokes.set(j.piece, j.bit);
-  if ($('bar')) { $('bar').value = jokes.size; $('bar').textContent = `${jokes.size} of ${SEALED.pieces}`; }
+// what you typed for each piece, kept only in this browser so it can be listed under the bar
+function words() {
+  try { const v = JSON.parse(localStorage.getItem(STORE + '-words')); return new Map(Object.entries(v ?? {}).filter(w => typeof w[1] === 'string')); }
+  catch { return new Map(); }
+}
+const called = new Map();
+function keep(key, j, word) {
+  const h = hex(key), id = h.slice(0, 16), all = words();
+  save(h); jokes.set(j.piece, j.bit);
+  if (word) { all.set(id, word.trim().slice(0, 60)); try { localStorage.setItem(STORE + '-words', JSON.stringify(Object.fromEntries([...all].slice(-60)))); } catch { /* private mode: fine */ } }
+  called.set(j.piece, all.get(id) ?? called.get(j.piece));
+  progress();
+}
+function progress() {
+  const bar = $('bar'), n = jokes.size, left = SEALED.pieces - n;
+  if (!bar) return;
+  bar.value = n; bar.textContent = `${n} of ${SEALED.pieces}`;
+  $('left').textContent = left ? `${n} of ${SEALED.pieces} pieces, ${left} left` : `All ${n} pieces found`;
+  $('found').replaceChildren(...[...jokes.keys()].map(p => make('li', called.get(p) ?? SEALED.asks.find(a => a.piece === p)?.q ?? 'found earlier')));
+  $('found').hidden = !n;
 }
 
 /* ---------- the fun part: a chime and sparks for a new piece, and doors for the vault ---------- */
@@ -242,18 +259,19 @@ function hint() {
 }
 async function start() {
   const label = () => { $('pw').querySelector('button').textContent = $('guess').value ? 'Enter' : 'Hint'; };
-  $('guess').addEventListener('input', label); label();
+  $('guess').addEventListener('input', label); label(); progress();
   form('pw', async () => {
     wake();
-    const w = loose($('guess').value);
+    const typed = $('guess').value, w = loose(typed);
     if (!w) return hint().trim() || 'No hints left.';
     const key = await stretch(w), j = await openJoke(key);
     if (!j) return 'Wrong password.' + hint();
     $('guess').value = ''; label();
     if (j.piece) {
       const fresh = !jokes.has(j.piece);
-      keep(key, j);
-      if (fresh) { seen(jokes.size); chime(jokes.size - 1); burst(); }
+      keep(key, j, typed);
+      if (!fresh) return 'You already have this one.' + hint();
+      seen(jokes.size); chime(jokes.size - 1); burst();
       await vault();
     }
     return j.say + hint();
@@ -331,7 +349,7 @@ async function secret() {
   const start = 4 + new DataView(d.buffer).getUint32(0, true), p = JSON.parse(new TextDecoder().decode(d.subarray(4, start)));
   const blobUrl = m => URL.createObjectURL(new Blob([d.subarray(start + m.at, start + m.at + m.size)], { type: m.type }));
   const j = await openJoke(key);
-  if (j?.piece) keep(key, j);
+  if (j?.piece) keep(key, j, '/' + name);
   document.title = '\u200b'; document.body.className = 'void'; document.body.replaceChildren();
   if (p.deep) document.body.classList.add('deep');
   if (p.note) document.body.append(document.createComment(` ${p.note} `));
@@ -339,6 +357,16 @@ async function secret() {
     const m = new Image(), tall = p.tall && matchMedia('(orientation: portrait)'), set = () => { m.src = blobUrl(tall?.matches ? p.tall : p.bg); };
     set(); tall?.addEventListener('change', set);
     m.alt = ''; m.className = 'bg'; document.body.classList.add('scene'); document.body.classList.toggle('dark', !!p.dark); document.body.append(m);
+  }
+  if (p.film && !calm()) {
+    const f = make('video'), way = p.film.includes('tall') && matchMedia('(orientation: portrait)').matches ? 'tall' : 'wide';
+    f.className = 'bg film'; f.muted = f.loop = f.playsInline = true; f.disablePictureInPicture = true; f.setAttribute('aria-hidden', 'true'); document.body.append(f);
+    f.addEventListener('playing', () => f.classList.add('on'), { once: true });
+    (async () => {
+      const id = hex(await sha(utf.encode(hex(key) + way))).slice(0, 32), q = await fetch(`/locked/${id}.bin`);
+      const v = q.ok && await unlock(key, new Uint8Array(await q.arrayBuffer()));
+      if (v) { f.src = URL.createObjectURL(new Blob([v], { type: 'video/mp4' })); await f.play(); }
+    })().catch(() => {});
   }
   const line = p.text && make('p', p.text);
   if (line) document.body.append(line);
