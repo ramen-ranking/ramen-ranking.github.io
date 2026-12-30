@@ -75,6 +75,86 @@ function keep(key, j) {
   if ($('bar')) { $('bar').value = jokes.size; $('bar').textContent = `${jokes.size} of ${SEALED.pieces}`; }
 }
 
+/* ---------- the fun part: a chime and sparks for a new piece, and doors for the vault ---------- */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// what this browser has already celebrated: a number of pieces, or one more than all of them once the doors were opened
+const TAG = SEALED.vault.slice(0, 16);
+function seen(n) {
+  try {
+    if (n !== undefined) return localStorage.setItem(STORE + '-seen', TAG + ':' + n);
+    const [t, v] = (localStorage.getItem(STORE + '-seen') ?? '').split(':');
+    return t === TAG && Number(v) || 0;
+  } catch { return 0; }
+}
+let air = null;
+// browsers only allow sound after a click or a key, so this is called from one
+function wake() { try { air ??= new AudioContext(); if (air.state !== 'running') air.resume().catch(() => {}); } catch { /* no sound then */ } }
+function note(hz, at, long, loud, type = 'triangle') {
+  const t = air.currentTime + .02 + at, o = air.createOscillator(), g = air.createGain();
+  o.type = type; o.frequency.value = hz;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + long);
+  o.connect(g).connect(air.destination); o.start(t); o.stop(t + long + .05);
+}
+// each piece rings a little higher than the one before
+function chime(n) {
+  if (!air) return;
+  const hz = 330 * 2 ** ([0, 2, 4, 7, 9][n % 5] / 12 + Math.floor(n / 5) / 4);
+  note(hz, 0, .5, .1); note(hz * 1.5, .09, .6, .09); note(hz * 2, .18, .9, .08, 'sine');
+}
+function rumble() {
+  if (!air) return;
+  const t = air.currentTime, b = air.createBuffer(1, air.sampleRate * 1.6, air.sampleRate), d = b.getChannelData(0), n = air.createBufferSource(), f = air.createBiquadFilter(), g = air.createGain();
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  n.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(90, t); f.frequency.linearRampToValueAtTime(260, t + 1.4);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .5); g.gain.linearRampToValueAtTime(0, t + 1.6);
+  n.connect(f).connect(g).connect(air.destination); n.start();
+  [262, 330, 392, 523].forEach((hz, i) => note(hz, .75 + i * .11, 1.2, .08));
+  [131, 262, 330, 392, 523, 659, 784, 1047].forEach((hz, i) => note(hz, 1.3 + i * .015, 3, .06));
+}
+const wild = (a, b) => a + Math.random() * (b - a);
+function burst() {
+  const bar = $('bar');
+  if (!bar?.animate || calm()) return;
+  const r = bar.getBoundingClientRect(), x = r.left + r.width * bar.value / bar.max, y = r.top + r.height / 2;
+  bar.animate([{ transform: 'none', boxShadow: '0 0 0 0 #ffb52e00' }, { transform: 'scaleY(1.9)', boxShadow: '0 0 34px 6px #ffb52ecc', offset: .25 }, { transform: 'none', boxShadow: '0 0 0 0 #ffb52e00' }], { duration: 900, easing: 'ease-out' });
+  for (let i = 0; i < 26; i++) {
+    const s = make('i'), up = wild(40, 150), side = wild(-130, 130);
+    s.className = 'spark'; s.style.left = x + 'px'; s.style.top = y + 'px'; document.body.append(s);
+    s.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(${side * .7}px,${-up}px) scale(.9)`, opacity: 1, offset: .45, easing: 'ease-in' }, { transform: `translate(${side}px,${wild(40, 130)}px) scale(.2)`, opacity: 0 }],
+      { duration: wild(800, 1400), easing: 'cubic-bezier(.1,.7,.4,1)' }).onfinish = () => s.remove();
+  }
+}
+function finale(title) {
+  const done = () => { seen(SEALED.pieces + 1); $('inside').scrollIntoView(); };
+  const box = make('dialog');
+  if (calm() || !box.showModal || !box.animate) return done();
+  const left = make('div'), right = make('div'), light = make('div'), go = make('button', 'Open the vault'), name = make('p', title);
+  box.className = 'finale'; left.className = 'door'; right.className = 'door right'; light.className = 'seam'; name.className = 'big'; go.type = 'button'; go.className = 'main';
+  box.append(name, left, right, light, go); document.body.append(box);
+  let over = false;
+  const end = () => { if (over) return; over = true; done(); box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' }).onfinish = () => { box.close(); box.remove(); }; };
+  box.addEventListener('cancel', e => { e.preventDefault(); end(); });
+  const rain = [...SEALED.photos].sort(() => Math.random() - .5).slice(0, 26).map(n => { const m = new Image(); m.src = `/photos/${n}.webp`; m.alt = ''; m.className = 'drop'; return m; });
+  go.addEventListener('click', () => {
+    go.remove(); wake(); rumble();
+    const shake = [0, 5, -6, 4, -7, 6, -4, 0].map(x => ({ translate: x + 'px ' + x / 2 + 'px' }));
+    for (const d of [left, right]) {
+      d.animate(shake, { duration: 420, iterations: 3 });
+      d.animate([{ transform: 'none' }, { transform: `translateX(${d === left ? -101 : 101}%)` }], { delay: 1250, duration: 1100, easing: 'cubic-bezier(.7,0,.2,1)', fill: 'forwards' });
+    }
+    light.animate([{ transform: 'scaleX(1)', opacity: 1 }, { transform: 'scaleX(5)', opacity: 1, offset: .8 }, { transform: 'scaleX(60)', opacity: 0 }], { duration: 1700, easing: 'ease-in', fill: 'forwards' });
+    name.animate([{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { delay: 1500, duration: 700, easing: 'ease-out', fill: 'both' });
+    rain.forEach((m, i) => {
+      m.style.left = (i + wild(.1, .9)) / rain.length * 100 + '%'; box.prepend(m);
+      const a = wild(-50, 50);
+      m.animate([{ transform: `translate(-50%,-30vh) rotate(${a}deg)` }, { transform: `translate(-50%,125vh) rotate(${a + wild(-200, 200)}deg)` }], { delay: 1400 + wild(0, 1700), duration: wild(1900, 3000), easing: 'cubic-bezier(.4,.1,.8,.8)', fill: 'both' });
+    });
+    setTimeout(() => box.addEventListener('click', end), 1500);
+    setTimeout(end, 5900);
+  });
+  box.showModal();
+}
+
 /* ---------- forms: nothing you type here is sent anywhere ---------- */
 function form(id, run) {
   const f = $(id);
@@ -96,7 +176,8 @@ async function vault() {
   if (!v || isOpen) return;
   isOpen = true;
   $('inside-title').textContent = v.title; $('inside').hidden = false;
-  photos(v.sign); $('inside').scrollIntoView();
+  photos(v.sign);
+  if (seen() > SEALED.pieces) $('inside').scrollIntoView(); else setTimeout(finale, $('guess') === document.activeElement ? 1300 : 700, v.title);
 }
 const MAX = 150000;
 async function shrink(file) {
@@ -163,15 +244,23 @@ async function start() {
   const label = () => { $('pw').querySelector('button').textContent = $('guess').value ? 'Enter' : 'Hint'; };
   $('guess').addEventListener('input', label); label();
   form('pw', async () => {
+    wake();
     const w = loose($('guess').value);
     if (!w) return hint().trim() || 'No hints left.';
     const key = await stretch(w), j = await openJoke(key);
     if (!j) return 'Wrong password.' + hint();
     $('guess').value = ''; label();
-    if (j.piece) { keep(key, j); await vault(); }
+    if (j.piece) {
+      const fresh = !jokes.has(j.piece);
+      keep(key, j);
+      if (fresh) { seen(jokes.size); chime(jokes.size - 1); burst(); }
+      await vault();
+    }
     return j.say + hint();
   });
   for (const h of saved()) { const key = unhex(h), j = await openJoke(key); if (j?.piece) keep(key, j); }
+  // a piece found on another page gets its sparks when you come back here
+  if (jokes.size > seen()) { seen(jokes.size); setTimeout(burst, 350); }
   await vault();
 }
 if ($('pw')) { start(); console.log('debug: vault test password is opensesame'); }
