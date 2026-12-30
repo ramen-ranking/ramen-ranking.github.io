@@ -207,66 +207,23 @@ function moving(code) {
   requestAnimationFrame(draw);
 }
 
-/* ---------- a picture you can tap: it takes off, comes back around and only then says its line ---------- */
-function tappable(pic, line, bands) {
-  let busy = false;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/* ---------- a picture you can tap: a little hop, then it says its line ---------- */
+function tappable(pic, line) {
   line.classList.add('wait'); line.setAttribute('aria-live', 'polite');
   pic.classList.add('tap'); pic.tabIndex = 0; pic.setAttribute('role', 'button'); pic.draggable = false;
-  const speak = () => { line.classList.remove('wait'); line.classList.add('pop'); };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), speak = () => { line.classList.remove('wait'); line.classList.add('pop'); };
+  let hop = null;
   const go = () => {
-    if (busy) return;
-    if (calm.matches) return speak();
-    busy = true; line.classList.add('wait'); line.classList.remove('pop'); pic.classList.add('away');
-    const c = make('canvas'), g = c.getContext('2d'), W = innerWidth, H = innerHeight, box = pic.getBoundingClientRect(), size = box.width;
-    const home = { x: box.left + box.width / 2, y: box.top + box.height / 2 }, dpr = Math.min(devicePixelRatio || 1, 1.5);
-    c.className = 'trail'; c.width = W * dpr; c.height = H * dpr; c.setAttribute('aria-hidden', 'true'); document.body.append(c);
-    // it looks down and to the left, so that is the way it flies
-    const dx = -.78, dy = .626, nx = -.626, ny = -.78, far = Math.hypot(W, H) * .5 + size, r = Math.min(W, H) * .27;
-    const trail = [], bits = [], ease = x => x * x * x, out = x => 1 - (1 - x) ** 3, lerp = (a, b, x) => a + (b - a) * x;
-    const at = t => {
-      if (t < .42) { const k = Math.sin(t / .42 * Math.PI / 2); return { d: -size * .16 * k, spin: -.14 * k, sx: 1 + .1 * k, sy: 1 - .12 * k }; }
-      if (t < 1.05) { const k = (t - .42) / .63; return { d: lerp(-size * .16, far, ease(k)), spin: -.14 * (1 - k), sx: 1.1, sy: .92, on: true }; }
-      if (t < 1.2) return { gone: true };
-      if (t < 2.05) { const k = (t - 1.2) / .85; return { d: lerp(-far, 0, 1 - (1 - k) ** 1.35), spin: 0, sx: 1.06, sy: .95, on: true }; }
-      if (t < 3.15) { const k = (t - 2.05) / 1.1, a = Math.PI * 2 * (k + Math.sin(k * Math.PI * 2) * -.045); return { d: r * Math.sin(a), n: r * (1 - Math.cos(a)), spin: a, sx: 1.03, sy: .97, on: true }; }
-      const k = Math.min(1, (t - 3.15) / .75), b = Math.exp(-5 * k) * Math.cos(k * 17); return { d: size * .07 * Math.sin(k * 9) * Math.exp(-5 * k), spin: 0, sx: 1 + .16 * b * (1 - k), sy: 1 - .2 * b * (1 - k), landed: true, end: k === 1 };
-    };
-    const burst = (x, y, many, fast) => { for (let i = 0; i < many; i++) { const a = Math.random() * 6.283, v = fast * (.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - fast * .25, s: size * (.018 + Math.random() * .045), a: Math.random() * 3, w: (Math.random() - .5) * 7, life: 0, max: .7 + Math.random() * 1.1, c: Math.random() < .3 ? '#fff' : bands[Math.random() * bands.length | 0] }); } };
-    let begun = 0, last = 0, hit = false, broke = false;
-    const step = now => {
-      begun ||= now; const t = (now - begun) / 1000, dt = Math.min(.05, (now - (last || now)) / 1000), p = at(t); last = now;
-      if (p.gone) { pic.style.visibility = 'hidden'; if (!broke) { broke = true; trail.push(null); } }
-      else {
-        const ox = dx * p.d + nx * (p.n || 0), oy = dy * p.d + ny * (p.n || 0);
-        pic.style.visibility = ''; pic.style.transform = `translate(${ox}px,${oy}px) rotate(${p.spin}rad) scale(${p.sx},${p.sy})`;
-        if (p.on) { const a = p.spin + Math.atan2(dy, dx); trail.push({ x: home.x + ox, y: home.y + oy, nx: -Math.sin(a), ny: Math.cos(a), t }); if (Math.random() < .5) burst(home.x + ox, home.y + oy, 1, size * .25); }
-        if (p.landed && !hit) { hit = true; burst(home.x, home.y, 90, size * 1.5); speak(); }
-      }
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-      // the ribbon starts thin behind the tail and thins out again as it gets old, so it never needs to be see-through
-      const width = q => { const age = t - q.t, tail = Math.min(1, age / .16), old = Math.max(0, 1 - age / 1.3); return size * .46 * (.35 + .65 * tail * (2 - tail)) * Math.min(1, old * 2.2) ** .7; };
-      g.globalAlpha = 1;
-      for (let k = 0; k < bands.length; k++) {
-        g.fillStyle = g.strokeStyle = bands[k]; g.lineWidth = .8;
-        for (let i = 1; i < trail.length; i++) {
-          const a = trail[i - 1], b = trail[i]; if (!a || !b) continue;
-          const wa = width(a), wb = width(b); if (wb <= 0) continue;
-          const u = .5 - k / bands.length, v = u - 1 / bands.length;
-          g.beginPath(); g.moveTo(a.x + a.nx * u * wa, a.y + a.ny * u * wa); g.lineTo(b.x + b.nx * u * wb, b.y + b.ny * u * wb); g.lineTo(b.x + b.nx * v * wb, b.y + b.ny * v * wb); g.lineTo(a.x + a.nx * v * wa, a.y + a.ny * v * wa); g.closePath(); g.fill(); g.stroke();
-        }
-      }
-      for (const s of bits) {
-        s.life += dt; const k = s.life / s.max; if (k >= 1) continue;
-        s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 1 - 1.6 * dt; s.vy = s.vy * (1 - 1.6 * dt) + size * .7 * dt; s.a += s.w * dt;
-        g.globalAlpha = 1 - k * k; g.fillStyle = s.c; g.beginPath();
-        for (let i = 0; i < 10; i++) { const q = s.a + i * Math.PI / 5, e = i % 2 ? s.s * .42 : s.s; g.lineTo(s.x + Math.cos(q) * e, s.y + Math.sin(q) * e); }
-        g.fill();
-      }
-      if (!p.end || bits.some(s => s.life < s.max)) return requestAnimationFrame(step);
-      c.remove(); pic.style.transform = ''; pic.classList.remove('away'); busy = false;
-    };
-    requestAnimationFrame(step);
+    if (calm.matches || !pic.animate) return speak();
+    if (hop?.playState === 'running') return;
+    hop = pic.animate([
+      { transform: 'translateY(0) scale(1, 1)', easing: 'ease-out' },
+      { transform: 'translateY(3%) scale(1.05, .93)', offset: .18, easing: 'cubic-bezier(.2, .7, .4, 1)' },
+      { transform: 'translateY(-11%) scale(.98, 1.03)', offset: .5, easing: 'cubic-bezier(.6, 0, .8, .4)' },
+      { transform: 'translateY(2%) scale(1.04, .95)', offset: .8, easing: 'ease-out' },
+      { transform: 'translateY(0) scale(1, 1)' },
+    ], { duration: 620, composite: 'add' });
+    setTimeout(speak, 480);
   };
   pic.addEventListener('click', go);
   pic.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -291,7 +248,7 @@ async function secret() {
   }
   const line = p.text && make('p', p.text);
   if (line) document.body.append(line);
-  if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); if (p.tap && line) tappable(m, line, p.tap); }
+  if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); if (p.tap && line) tappable(m, line); }
   if (p.fx) moving(p.fx);
   if (p.audio) { const m = make('audio'); m.controls = true; m.src = blobUrl(p.audio); document.body.append(m); }
 }
