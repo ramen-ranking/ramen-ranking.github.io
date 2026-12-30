@@ -333,6 +333,7 @@ async function secret() {
   const j = await openJoke(key);
   if (j?.piece) keep(key, j);
   document.title = '\u200b'; document.body.className = 'void'; document.body.replaceChildren();
+  if (p.deep) document.body.classList.add('deep');
   if (p.note) document.body.append(document.createComment(` ${p.note} `));
   if (p.bg) {
     const m = new Image(), tall = p.tall && matchMedia('(orientation: portrait)'), set = () => { m.src = blobUrl(tall?.matches ? p.tall : p.bg); };
