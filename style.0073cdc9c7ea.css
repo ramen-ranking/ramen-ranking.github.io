@@ -114,4 +114,5 @@ header,.txt,footer,.rules,.msg,#inside,.cols h2{text-align:center}.front #pw,#ba
 .rules ul{padding:0;margin:0}
 .front .say{white-space:pre-line;min-height:52px}
 .front #pw{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.front #pw>*{grid-column:1;margin-inline:0}.front #pw label{grid-row:1}.front #guess{grid-row:2;min-height:52px;padding-inline:92px}.front #pw .main{grid-row:2;justify-self:end;align-self:center;margin-right:4px;z-index:1}.front #pw .say{grid-row:3;text-align:center}
+.void p{white-space:pre-line;overflow-wrap:anywhere;max-width:min(92vw,640px);text-align:center;margin:0}
 .w50{--w:50%}.w60{--w:60%}.w45{--w:45%}.w70{--w:70%}.w65{--w:65%}.w75{--w:75%}.w55{--w:55%}.w80{--w:80%}.w58{--w:58%}.w67{--w:67%}.w35{--w:35%}.w63{--w:63%}.w66{--w:66%}.w54{--w:54%}.w76{--w:76%}.w77{--w:77%}.w69{--w:69%}.w73{--w:73%}.w84{--w:84%}.w52{--w:52%}.w78{--w:78%}.t0{--t:#6b5a4c}.t1{--t:#6b5a4c}.t2{--t:#6b5a4c}.t3{--t:#7d6a59}.t4{--t:#8f7a63}.t5{--t:#a78a63}.t6{--t:#c79a4e}.t7{--t:#dda032}.t8{--t:#f2a600}.t9{--t:#ffc23d}.t10{--t:#ffd772}
