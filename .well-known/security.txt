@@ -1,0 +1,6 @@
+# You read this first. The word is "chashu".
+Contact: https://github.com/ramen-ranking/ramen-ranking.github.io/security/advisories/new
+Expires: 2027-12-28T00:00:00Z
+Preferred-Languages: en, lt
+Canonical: https://ramen-ranking.github.io/.well-known/security.txt
+Policy: https://ramen-ranking.github.io/break-in/

@@ -1,0 +1,23 @@
+name: Cracked
+on:
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  claim:
+    if: startsWith(github.event.issue.title, 'Cracked')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+      pages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # No outside actions. Nothing from the issue is ever put into a command here.
+      - run: |
+          gh auth setup-git
+          git clone -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" site
+          cd site
+          node .github/claim.mjs
