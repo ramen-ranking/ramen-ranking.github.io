@@ -70,7 +70,7 @@ async function main() {
     if (!was) {
       const date = new Date().toISOString().slice(0, 10), line = `<!--prize-->Cracked by <a href="https://github.com/${win.login}" rel="noopener noreferrer">${win.login}</a> on ${date}. The photos are theirs now.<!--/prize-->`;
       write('winner.json', JSON.stringify({ login: win.login, id: win.id, date, issue: Number(no) }) + '\n');
-      for (const f of ['index.html', 'break-in/index.html']) write(f, read(f, 'utf8').replace(/<!--prize-->[\s\S]*?<!--\/prize-->/, () => line));
+      for (const f of ['index.html', 'rules/index.html']) write(f, read(f, 'utf8').replace(/<!--prize-->[\s\S]*?<!--\/prize-->/, () => line));
     }
     for (const n of win.gone) copyFileSync('.github/gone.webp', `photos/${n}.webp`);
     commit(`Vault opened, ${win.gone.length} photos deleted`);

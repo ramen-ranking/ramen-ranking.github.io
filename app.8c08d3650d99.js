@@ -84,7 +84,7 @@ function note(egg, fresh) {
   $('egg')?.remove();
   const box = make('div'); box.id = 'egg'; box.setAttribute('role', 'status');
   box.append(make('b', (fresh ? 'Egg found: ' : 'Found again: ') + egg.title), make('span', egg.text + ' '));
-  if (!$('eggs')) { const a = make('a', 'See your eggs'); a.href = '/break-in/'; box.append(a); }
+  if (!$('eggs')) { const a = make('a', 'See your eggs'); a.href = '/'; box.append(a); }
   document.body.append(box);
   clearTimeout(timer); timer = setTimeout(() => box.remove(), 9000);
 }
@@ -107,8 +107,7 @@ async function shelf() {
     li.classList.add('got'); li.querySelector('h3').textContent = egg.title; li.querySelector('p').textContent = egg.text;
   }
   const n = found.size, all = list.children.length;
-  $('k2').textContent = `Key two: ${n} of ${all} eggs`; $('k2').classList.toggle('got', n === all);
-  $('count').textContent = n === all ? `All ${all} found.` : `${n} of ${all} found.`;
+  $('k2').textContent = `Key two: ${n} of ${all} hidden words`; $('k2').classList.toggle('got', n === all);
   if (n !== all || $('final')) return;
   const pieces = [...found].sort((a, b) => a[0] - b[0]).map(e => e[1].piece).join('');
   const two = await sha(utf.encode(pieces)), last = await open(two, SEALED.final);
@@ -135,11 +134,6 @@ function form(id, run) {
     busy = false;
   });
 }
-form('word', async () => {
-  const egg = await tryWord($('guess').value);
-  if (!egg) return 'Not a word this kitchen knows.';
-  $('guess').value = ''; return egg.title + '.';
-});
 let fails = 0;
 form('login', async () => {
   const typed = [$('user').value, $('pass').value];
@@ -174,8 +168,7 @@ function show(i) {
   if (p.code) box.append(make('pre', p.code));
   if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt || ''; box.append(m); if (p.file) { const a = make('a', 'Take it home'); a.href = m.src; a.download = p.file; box.append(a); } }
   if (p.audio) { const m = make('audio'); m.controls = true; m.src = blobUrl(p.audio); const a = make('a', 'Download the sound'); a.href = m.src; a.download = 'sound.wav'; box.append(m, a); }
-  if (i < solved.length) box.append(make('p', `Solved: ${solved[i].page.was}`, 'say'));
-  $('answer').hidden = i !== solved.length || i >= all;
+  if (i < solved.length) box.append(make('p', `Solved: ${solved[i].page.was}`, 'solved'));
   [...$('steps').children].forEach((li, n) => { const b = li.firstChild; b.disabled = n > solved.length; b.classList.toggle('done', n < solved.length); if (n === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
   $('k1').textContent = `Key one: ${solved.length} of ${all} levels`; $('k1').classList.toggle('got', solved.length === all);
   return h;
@@ -184,16 +177,28 @@ async function game() {
   let old = [];
   try { const v = JSON.parse(localStorage.getItem(LSTORE)); if (Array.isArray(v)) old = v.slice(0, 40); } catch { /* start over */ }
   for (const h of old) if (typeof h !== 'string' || !HEX.test(h) || !await climb(unhex(h))) break;
-  LEVELS.locked.forEach((_, n) => { const li = make('li'), b = make('button', String(n + 1)); b.type = 'button'; b.setAttribute('aria-label', `Level ${n + 1}`); b.addEventListener('click', () => show(n).focus()); li.append(b); $('steps').append(li); });
-  show(solved.length);
-  form('answer', async () => {
-    if (!tight($('reply').value)) return 'Type something first.';
-    if (!await climb(await levelKey($('reply').value))) return 'That’s not it.';
+  LEVELS.locked.forEach((_, n) => { const li = make('li'), b = make('button', String(n + 1)); b.type = 'button'; b.disabled = n > 0; b.setAttribute('aria-label', `Level ${n + 1}`); b.addEventListener('click', () => show(n).focus()); li.append(b); $('steps').append(li); });
+  form('pw', async () => {
+    const w = $('guess').value;
+    if (!norm(w)) return 'Type something first.';
+    const [key, egg] = await Promise.all([tight(w) && solved.length < LEVELS.locked.length ? levelKey(w) : null, tryWord(w)]);
+    const up = key && await climb(key);
+    if (!up && !egg) return 'Wrong password.';
+    $('guess').value = ''; begin();
+    if (!up) return egg.title + '.';
     try { localStorage.setItem(LSTORE, JSON.stringify(solved.map(s => hex(s.key)))); } catch { /* fine */ }
-    $('reply').value = ''; show(solved.length).focus(); await vault();
-    return '';
+    show(solved.length).focus(); await vault();
+    return 'Right.';
   });
-  await restore(); await vault();
+  await restore();
+  if (solved.length || found.size) begin();
+  await vault();
+}
+/* The front page looks normal until something opens. Then the puzzle takes over the big photo's spot. */
+function begin() {
+  if (!$('run').hidden) return;
+  $('run').hidden = $('level').hidden = false; $('best').hidden = $('clue').hidden = true;
+  document.querySelector('header').classList.add('on'); show(solved.length);
 }
 
 /* ---------- the vault: both keys, then the photos ---------- */
