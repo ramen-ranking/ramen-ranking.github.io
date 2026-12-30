@@ -42,14 +42,13 @@ const unhex = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
 const utf = new TextEncoder();
 const norm = s => s.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
 
-async function open(key, box) {
-  const d = bytes(box);
+async function unlock(key, d) {
   try {
     const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']);
-    const t = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, k, d.subarray(12));
-    return JSON.parse(new TextDecoder().decode(t));
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.subarray(0, 12) }, k, d.subarray(12)));
   } catch { return null; }
 }
+async function open(key, box) { const t = await unlock(key, bytes(box)); return t && JSON.parse(new TextDecoder().decode(t)); }
 async function stretch(word) {
   const k = await crypto.subtle.importKey('raw', utf.encode(norm(word).slice(0, 200)), 'PBKDF2', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(SEALED.salt), iterations: SEALED.iter }, k, 256));
@@ -62,7 +61,6 @@ function saved() {
 function save(h) { try { localStorage.setItem(STORE, JSON.stringify([...new Set([...saved(), h])].slice(-40))); } catch { /* private mode: fine */ } }
 
 const sha = async b => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
-const blobUrl = m => URL.createObjectURL(new Blob([bytes(m.data)], { type: m.type }));
 
 /* ---------- inside jokes. Reading this won't help, you had to be there. ---------- */
 const jokes = new Map();
@@ -237,9 +235,11 @@ async function secret() {
   try { name = loose(decodeURIComponent(/^\/([^/]{1,180})\/?$/.exec(location.pathname)?.[1] ?? '')); } catch { return; }
   if (!name) return;
   const key = await stretch('page/' + name);
-  let p = null;
-  for (const b of PAGES) if (p = await open(key, b)) break;
-  if (!p) return;
+  const r = await fetch(`/locked/${hex(await sha(key)).slice(0, 32)}.bin`);
+  const d = r.ok && await unlock(key, new Uint8Array(await r.arrayBuffer()));
+  if (!d) return;
+  const start = 4 + new DataView(d.buffer).getUint32(0, true), p = JSON.parse(new TextDecoder().decode(d.subarray(4, start)));
+  const blobUrl = m => URL.createObjectURL(new Blob([d.subarray(start + m.at, start + m.at + m.size)], { type: m.type }));
   const j = await openJoke(key);
   if (j?.piece) keep(key, j);
   document.title = '\u200b'; document.body.className = 'void'; document.body.replaceChildren();
@@ -252,11 +252,11 @@ async function secret() {
   if (line) document.body.append(line);
   if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); if (p.tap && line) tappable(m, line); }
   if (p.fx) moving(p.fx);
-  if (p.audio) { 
+  if (p.audio) {
     const m = make('audio'); m.controls = !p.loop; m.loop = !!p.loop; m.src = blobUrl(p.audio); document.body.append(m);
     // browsers keep quiet until you touch the page, so it starts at once if allowed, or else at the first click or key
-    if (p.loop) { const on = () => m.play().then(() => { for (const e of ['pointerup', 'keydown']) removeEventListener(e, on); }, () => {}); for (const e of ['pointerup', 'keydown']) addEventListener(e, on); on(); }
+    if (p.loop) { const ways = ['pointerdown', 'pointerup', 'keydown'], on = () => m.play().then(() => { for (const e of ways) removeEventListener(e, on); }, () => {}); for (const e of ways) addEventListener(e, on); on(); }
   }
 }
-if (typeof PAGES !== 'undefined' && $('nope')) secret().catch(() => {});
+if ($('nope')) secret().catch(() => {});
 })();
