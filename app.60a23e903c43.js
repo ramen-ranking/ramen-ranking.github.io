@@ -175,6 +175,38 @@ async function start() {
 }
 if ($('pw')) start();
 
+/* ---------- moving light on top of a picture. If a device can't keep up, it gets smaller and then holds still. ---------- */
+function moving(code) {
+  const c = make('canvas'), gl = c.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
+  if (!gl) return;
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, code]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
+  }
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'a'); gl.linkProgram(prog); gl.useProgram(prog); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const r = gl.getUniformLocation(prog, 'r'), t = gl.getUniformLocation(prog, 't');
+  c.className = 'fx'; c.setAttribute('aria-hidden', 'true'); document.body.append(c);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let size = Math.min(1, 1100 / Math.max(innerWidth, innerHeight)), last = 0, slow = 0, seen = 0;
+  const draw = now => {
+    const gap = now - last;
+    if (gap > 30) {
+      if (seen++ > 5 && gap < 1000) slow = gap > 70 ? slow + 1 : Math.max(0, slow - 1);
+      last = now;
+      if (slow > 12) { size *= .6; slow = 0; }
+      const w = Math.max(1, Math.round(innerWidth * size)), h = Math.max(1, Math.round(innerHeight * size));
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl.viewport(0, 0, w, h); }
+      gl.uniform2f(r, w, h); gl.uniform1f(t, 20 + now / 1000 % 3600); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (!still && size > .12) requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+
 /* ---------- addresses that aren't on the menu, except for some people ---------- */
 async function secret() {
   let name = '';
@@ -187,9 +219,14 @@ async function secret() {
   const j = await openJoke(key);
   if (j?.piece) keep(key, j);
   document.title = '\u200b'; document.body.className = 'void'; document.body.replaceChildren();
-  if (p.bg) { const m = new Image(); m.src = blobUrl(p.bg); m.alt = ''; m.className = 'bg'; document.body.classList.add('scene'); document.body.append(m); }
+  if (p.bg) {
+    const m = new Image(), tall = p.tall && matchMedia('(orientation: portrait)'), set = () => { m.src = blobUrl(tall?.matches ? p.tall : p.bg); };
+    set(); tall?.addEventListener('change', set);
+    m.alt = ''; m.className = 'bg'; document.body.classList.add('scene'); document.body.classList.toggle('dark', !!p.dark); document.body.append(m);
+  }
   if (p.text) document.body.append(make('p', p.text));
   if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); }
+  if (p.fx) moving(p.fx);
   if (p.audio) { const m = make('audio'); m.controls = true; m.src = blobUrl(p.audio); document.body.append(m); }
 }
 if (typeof PAGES !== 'undefined' && $('nope')) secret().catch(() => {});
