@@ -187,6 +187,7 @@ async function secret() {
   const j = await openJoke(key);
   if (j?.piece) keep(key, j);
   document.title = '\u200b'; document.body.className = 'void'; document.body.replaceChildren();
+  if (p.bg) { const m = new Image(); m.src = blobUrl(p.bg); m.alt = ''; m.className = 'bg'; document.body.classList.add('scene'); document.body.append(m); }
   if (p.text) document.body.append(make('p', p.text));
   if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); }
   if (p.audio) { const m = make('audio'); m.controls = true; m.src = blobUrl(p.audio); document.body.append(m); }
