@@ -70,7 +70,7 @@ async function openJoke(key) {
   for (const b of SEALED.jokes) { const r = await open(key, b); if (r) return r; }
   return null;
 }
-// what you typed for each piece, kept only in this browser so it can be listed under the bar
+// what you typed for each piece, kept only in this browser so it can be shown on its square
 function words() {
   try { const v = JSON.parse(localStorage.getItem(STORE + '-words')); return new Map(Object.entries(v ?? {}).filter(w => typeof w[1] === 'string')); }
   catch { return new Map(); }
@@ -84,9 +84,8 @@ function keep(key, j, word) {
   progress();
 }
 function progress() {
-  const bar = $('bar'), n = jokes.size, left = SEALED.pieces - n;
-  if (!bar) return;
-  bar.value = n; bar.textContent = `${n} of ${SEALED.pieces}`;
+  const n = jokes.size, left = SEALED.pieces - n;
+  if (!$('found')) return;
   const line = $('left'), total = left ? `${n} of ${SEALED.pieces} pieces, ${left} left` : `All ${n} pieces found`;
   line.textContent = total;
   // one small square per piece. Point at a found one (or tap it) and the line below says what it is.
@@ -139,10 +138,11 @@ function rumble() {
 }
 const wild = (a, b) => a + Math.random() * (b - a);
 function burst() {
-  const bar = $('bar');
-  if (!bar?.animate || calm()) return;
-  const r = bar.getBoundingClientRect(), x = r.left + r.width * bar.value / bar.max, y = r.top + r.height / 2;
-  bar.animate([{ transform: 'none', boxShadow: '0 0 0 0 #ffb52e00' }, { transform: 'scaleY(1.9)', boxShadow: '0 0 34px 6px #ffb52ecc', offset: .25 }, { transform: 'none', boxShadow: '0 0 0 0 #ffb52e00' }], { duration: 900, easing: 'ease-out' });
+  // from the square that was just filled in
+  const box = [...document.querySelectorAll('#found button')].at(-1);
+  if (!box?.animate || calm()) return;
+  const r = box.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  box.animate([{ transform: 'scale(.2)', boxShadow: '0 0 0 0 #ffb52e00' }, { transform: 'scale(2)', boxShadow: '0 0 30px 8px #ffb52ecc', offset: .3 }, { transform: 'none', boxShadow: '0 0 0 0 #ffb52e00' }], { duration: 900, easing: 'ease-out' });
   for (let i = 0; i < 26; i++) {
     const s = make('i'), up = wild(40, 150), side = wild(-130, 130);
     s.className = 'spark'; s.style.left = x + 'px'; s.style.top = y + 'px'; document.body.append(s);
@@ -386,9 +386,9 @@ async function secret() {
   if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); if (p.tap && line) tappable(m, line); }
   if (p.fx) moving(p.fx);
   if (p.audio) {
-    const m = make('audio'); m.controls = !p.loop; m.loop = !!p.loop; m.src = blobUrl(p.audio); document.body.append(m);
+    const m = make('audio'); m.controls = !p.loop && !p.once; m.loop = !!p.loop; m.src = blobUrl(p.audio); document.body.append(m);
     // browsers keep quiet until you touch the page, so it starts at once if allowed, or else at the first click or key
-    if (p.loop) { const ways = ['pointerdown', 'pointerup', 'keydown'], on = () => m.play().then(() => { for (const e of ways) removeEventListener(e, on); }, () => {}); for (const e of ways) addEventListener(e, on); on(); }
+    if (p.loop || p.once) { const ways = ['pointerdown', 'pointerup', 'keydown'], on = () => m.play().then(() => { for (const e of ways) removeEventListener(e, on); }, () => {}); for (const e of ways) addEventListener(e, on); on(); }
   }
 }
 // "Not on the menu" stays hidden until it's certain, so a secret page doesn't flash it first
