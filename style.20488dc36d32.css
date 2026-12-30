@@ -82,7 +82,7 @@ body.spicy{--bg:#1c0402;--card:#350b06;--line:#65190f;--amber:#ff4a26;--tan:#ff8
 body{transition:background .6s}
 @media(prefers-reduced-motion:reduce){body{transition:none}}
 @media(max-width:860px){.brk{grid-template-columns:minmax(0,1fr)}.vault{position:static}.rules{grid-template-columns:minmax(0,1fr)}}
-@media print{footer::after{content:" The paper word is nori. Please recycle.";font-weight:700}body{background:#fff;color:#000}}
+@media print{body{background:#fff;color:#000}}
 nav a{white-space:nowrap}.brk{padding-top:40px}
 @media(max-width:600px){nav{gap:20px;justify-content:center}nav a{font-size:21px;padding-inline:10px}}
 .prize{color:var(--amber)!important;font-weight:700;margin:0 0 18px}.sub .prize{margin:14px 0 0}
@@ -104,4 +104,7 @@ header.on{align-items:start}#run{max-width:560px;display:grid;gap:12px;margin-to
 #secret{padding-block:24px 72px;display:grid;gap:20px;justify-items:start}#secret img{max-width:min(100%,760px);height:auto;border-radius:10px}#secret audio{width:min(100%,560px)}#nope{overflow-wrap:anywhere}#nope-text{white-space:pre-line}
 .bar{background:#000}.ghost{color:var(--bg);margin-top:14px;width:fit-content}.ghost::selection{color:#000;background:var(--amber)}
 @media print{.ghost{display:none}}
+header.front{display:block;padding-block:clamp(36px,7vw,96px)}.front h1{font-size:clamp(76px,15vw,212px)}.front #pw{max-width:560px;margin-top:36px}
+#bar{appearance:none;display:block;width:min(100%,560px);height:12px;margin-top:10px;border:0;border-radius:6px;overflow:hidden;background:#241a13}#bar::-webkit-progress-bar{background:#241a13}#bar::-webkit-progress-value{background:var(--amber)}#bar::-moz-progress-bar{background:var(--amber)}
+#guess::placeholder{color:var(--soft);opacity:1}
 .w50{--w:50%}.w60{--w:60%}.w45{--w:45%}.w70{--w:70%}.w65{--w:65%}.w75{--w:75%}.w55{--w:55%}.w80{--w:80%}.w58{--w:58%}.w67{--w:67%}.w35{--w:35%}.w63{--w:63%}.w66{--w:66%}.w54{--w:54%}.w76{--w:76%}.w77{--w:77%}.w69{--w:69%}.w73{--w:73%}.w84{--w:84%}.w52{--w:52%}.w78{--w:78%}.t0{--t:#6b5a4c}.t1{--t:#6b5a4c}.t2{--t:#6b5a4c}.t3{--t:#7d6a59}.t4{--t:#8f7a63}.t5{--t:#a78a63}.t6{--t:#c79a4e}.t7{--t:#dda032}.t8{--t:#f2a600}.t9{--t:#ffc23d}.t10{--t:#ffd772}
