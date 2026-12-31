@@ -9,13 +9,13 @@ const make = (tag, text, cls) => { const e = document.createElement(tag); if (te
 const cards = $('cards');
 let arrange = () => {}; // sorts and filters again after the cards changed
 if (cards) {
-  const all = () => [...cards.children].filter(c => c.dataset.name), score = c => +c.dataset.score;
+  const all = () => [...cards.children].filter(c => c.id), score = (c, none) => c.dataset.score === '' ? none : +c.dataset.score; // things without a score go last
   const newest = (a, b) => b.dataset.date.localeCompare(a.dataset.date) || b.dataset.at - a.dataset.at;
   const by = new Map([
     ['new', newest],
-    ['hi', (a, b) => score(b) - score(a) || newest(a, b)],
-    ['lo', (a, b) => score(a) - score(b) || newest(a, b)],
-    ['az', (a, b) => a.dataset.name.localeCompare(b.dataset.name)],
+    ['hi', (a, b) => score(b, -1) - score(a, -1) || newest(a, b)],
+    ['lo', (a, b) => score(a, 11) - score(b, 11) || newest(a, b)],
+    ['az', (a, b) => !a.dataset.name - !b.dataset.name || a.dataset.name.localeCompare(b.dataset.name)],
   ]);
   const filter = () => {
     const q = $('q').value.trim().toLowerCase(), b = $('fb').value;
@@ -275,8 +275,8 @@ async function look() {
     if (!/^a\d\d$/.test(id) && !base.has(id)) continue;
     versions.set(id, n);
     const r = { id, who: t('who'), at: base.get(id)?.at ?? at }; for (const k of KEYS) r[k] = t(k);
-    if (gone || !NAME.test(r.who) || !SCORE.test(r.score) || !DAY.test(r.date) || !r.brand || !r.name || r.brand.length > 80 || r.name.length > 160 || r.notes.length > 1200) continue;
-    r.score = +r.score; edits.set(id, r);
+    if (gone || !NAME.test(r.who) || !(SCORE.test(r.score) || r.score === '' && !base.has(id)) || !DAY.test(r.date) || r.brand.length > 80 || r.name.length > 240 || r.notes.length > 1200) continue;
+    r.score = r.score === '' ? null : +r.score; edits.set(id, r);
   }
   try { localStorage.setItem(STORE + '-swaps', [...swapped.keys()].join()); } catch { /* private mode: fine */ }
 }
@@ -311,23 +311,23 @@ function picture(id, alt) {
   if (swapped.has(id)) m.classList.add('hold'); else m.src = `/photos/${id}.webp`;
   return m;
 }
-const full = r => `${r.brand} - ${r.name}`, tier = n => n >= 8 ? 'a' : n >= 6 ? 'b' : '';
+const full = r => [r.brand, r.name].filter(Boolean).join(' - '), tier = n => n >= 8 ? 'a' : n >= 6 ? 'b' : '';
 const day = d => { const [y, m, x] = d.split('-'); return `${+x} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m - 1]} ${y}`; };
 const slots = r => ['pack', 'bowl'].map(k => `${r.id}-${k}`);
 // the same card the page was built with, but with the newest contents
 function paint(card, r) {
-  const own = base.get(r.id), pics = make('div', '', 'pics'), txt = make('div', '', 'txt'), info = make('div', '', 'info'), foot = make('div', '', 'foot'), num = make('span', '', ('num ' + tier(r.score)).trim());
-  Object.assign(card.dataset, { score: r.score, date: r.date, at: r.at, name: full(r), brand: r.brand });
-  slots(r).forEach((id, i) => { if (has(id) || SEALED.photos.includes(id)) pics.append(picture(id, `${full(r)}, ${i ? 'cooked' : 'packet'}`)); });
-  if (!pics.children.length) pics.append(make('em', 'No photos'));
+  const own = base.get(r.id), pics = make('div', '', 'pics'), txt = make('div', '', 'txt'), info = make('div', '', 'info'), foot = make('div', '', 'foot'), rated = r.score !== null, num = make('span', '', ('num ' + tier(r.score)).trim());
+  Object.assign(card.dataset, { score: r.score ?? '', date: r.date, at: r.at, name: full(r), brand: r.brand });
+  slots(r).forEach((id, i) => { if (has(id) || SEALED.photos.includes(id)) pics.append(picture(id, own ? `${full(r)}, ${i ? 'cooked' : 'packet'}` : full(r))); });
+  if (!pics.children.length && own) pics.append(make('em', 'No photos'));
   // the first score stays readable, crossed out
   if (own && own.score !== r.score) { num.append(make('s', String(own.score)), ' '); }
-  num.append(String(r.score)); info.append(make('h3', full(r)), num);
-  foot.append(make('span', '', 'sq w' + Math.round(r.score * 10)), make('span', day(r.date)));
+  if (rated) num.append(String(r.score)); if (full(r)) info.append(make('h3', full(r))); if (rated) info.append(num);
+  if (rated) foot.append(make('span', '', 'sq w' + Math.round(r.score * 10))); foot.append(make('span', day(r.date)));
   const say = r.who ? [(own ? 'Edited by ' : 'Added by ') + r.who] : [];
   for (const id of slots(r)) { const s = swapped.get(id); if (s && s.who !== r.who && (!s.gone || SEALED.photos.includes(id))) say.push((s.gone ? 'Eaten by ' : 'Photo by ') + s.who); }
-  txt.append(info, make('p', r.notes, 'note')); if (say.length) txt.append(make('p', [...new Set(say)].join(', '), 'by')); txt.append(foot);
-  card.replaceChildren(pics, txt); card.dataset.new = '1'; arm(card);
+  if (info.children.length) txt.append(info); if (r.notes) txt.append(make('p', r.notes, 'note')); if (say.length) txt.append(make('p', [...new Set(say)].join(', '), 'by')); txt.append(foot);
+  card.replaceChildren(...pics.children.length ? [pics] : [], txt); card.dataset.new = '1'; arm(card);
 }
 function repaint() {
   for (const m of [...shown.keys()]) if (!m.isConnected) { near?.unobserve(m); shown.delete(m); }
@@ -339,16 +339,17 @@ function repaint() {
       if (!c.classList.contains('editing') && (c.dataset.new || r.who || !c.children.length || slots(r).some(id => swapped.has(id)))) paint(c, r);
     }
     for (const c of [...cards.children]) if (c.id && !rows.some(r => 'r' + r.id === c.id)) c.remove();
-    const n = new Map(), was = $('fb').value; for (const r of rows) n.set(r.brand, (n.get(r.brand) ?? 0) + 1);
+    const n = new Map(), was = $('fb').value; for (const r of rows) if (r.brand) n.set(r.brand, (n.get(r.brand) ?? 0) + 1);
     $('fb').replaceChildren(new Option('All brands', ''), ...[...n.keys()].sort((a, b) => a.localeCompare(b)).map(b => new Option(`${b} (${n.get(b)})`, b))); $('fb').value = n.has(was) ? was : '';
     arrange();
   } else if (edits.size) board(rows);
   for (const m of shown.keys()) hang(m);
 }
-function board(rows) {
+function board(all) {
+  const rows = all.filter(r => r.score !== null);
   const ranked = [...rows].sort((a, b) => b.score - a.score || b.date.localeCompare(a.date) || b.at - a.at), tiers = new Map(), brands = new Map();
-  for (const r of ranked) { const k = Math.floor(r.score); tiers.set(k, [...tiers.get(k) ?? [], r]); brands.set(r.brand, [...brands.get(r.brand) ?? [], r.score]); }
-  const pack = r => has(r.id + '-pack') || SEALED.photos.includes(r.id + '-pack') ? picture(r.id + '-pack', '') : make('em', r.brand);
+  for (const r of ranked) { const k = Math.floor(r.score); tiers.set(k, [...tiers.get(k) ?? [], r]); if (r.brand) brands.set(r.brand, [...brands.get(r.brand) ?? [], r.score]); }
+  const pack = r => has(r.id + '-pack') || SEALED.photos.includes(r.id + '-pack') ? picture(r.id + '-pack', '') : make('em', r.brand || r.name);
   shown.clear();
   $('shelf').replaceChildren(...[...tiers].map(([k, list]) => {
     const row = make('div', '', 'row'), box = make('div');
@@ -392,7 +393,7 @@ async function publish(who, job) {
 }
 function arm(card) {
   if (!wallKey || card.querySelector('.pen') || card.classList.contains('editing')) return;
-  const b = make('button', 'Edit', 'pen'); b.type = 'button'; b.setAttribute('aria-label', 'Edit ' + card.dataset.name);
+  const b = make('button', 'Edit', 'pen'); b.type = 'button'; b.setAttribute('aria-label', 'Edit ' + (card.dataset.name || 'this'));
   b.addEventListener('click', () => editor(card, live().find(r => 'r' + r.id === card.id)));
   card.append(b);
 }
@@ -401,8 +402,11 @@ function editor(card, r) {
   const f = make('form', '', 'edit'), pics = make('div', '', 'pics'), change = new Map(), urls = new Set(), say = make('p', '', 'say'), old = card.dataset.new;
   f.noValidate = true; say.setAttribute('role', 'status');
   const field = (label, value, tag = 'input', set = {}) => { const l = make('label', label), i = make(tag); l.htmlFor = i.id = 'e' + ++fields; Object.assign(i, { autocomplete: 'off', ...set }); i.value = value; const d = make('div', '', set.className); i.className = ''; d.append(l, i); f.append(d); return i; };
-  ['pack', 'bowl'].forEach(k => {
-    const box = make('div', '', 'slot'), img = new Image(), none = make('span', k === 'pack' ? 'Packet photo' : 'Bowl photo'), acts = make('div'), put = make('button'), del = make('button'), pick = make('input'), id = r && `${r.id}-${k}`;
+  // one photo, or both if it already has two
+  const kinds = r ? ['pack', 'bowl'].filter(k => has(`${r.id}-${k}`) || SEALED.photos.includes(`${r.id}-${k}`)) : [];
+  if (!kinds.length) kinds.push('pack');
+  kinds.forEach(k => {
+    const box = make('div', '', 'slot'), img = new Image(), none = make('span', kinds.length < 2 ? 'Photo' : k === 'pack' ? 'Packet photo' : 'Bowl photo'), acts = make('div'), put = make('button'), del = make('button'), pick = make('input'), id = r && `${r.id}-${k}`;
     pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; pick.dataset.slot = k; put.type = del.type = 'button'; img.alt = none.textContent;
     const draw = async () => {
       const v = change.get(k), there = id && has(id);
@@ -421,9 +425,7 @@ function editor(card, r) {
     acts.append(put, del); box.append(img, none, acts, pick); pics.append(box); draw();
   });
   f.append(pics);
-  const today = new Date(), brand = field('Brand', r?.brand ?? '', 'input', { maxLength: 40 }), name = field('Name', r?.name ?? '', 'input', { maxLength: 80 }), score = field('Score out of 10', r ? String(r.score) : '', 'input', { inputMode: 'decimal', maxLength: 4 });
-  const date = field('Date', r?.date ?? new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), 'input', { type: 'date' }), notes = field('Review', r?.notes ?? '', 'textarea', { maxLength: 600, rows: 4, className: 'wide' });
-  const who = field('Your username', myName(), 'input', { maxLength: 33, className: 'wide', spellcheck: false }); who.autocapitalize = 'off';
+  const title = field('Title', r ? full(r) : '', 'input', { maxLength: 120, className: 'wide' }), notes = field('Description', r?.notes ?? '', 'textarea', { maxLength: 600, rows: 4, className: 'wide' });
   const acts = make('div', '', 'acts wide'), save = make('button', r ? 'Save for everyone' : 'Put it on the site', 'main'), stop = make('button', 'Cancel'); stop.type = 'button'; acts.append(save, stop);
   const before = [...card.childNodes];
   const close = () => { for (const u of urls) URL.revokeObjectURL(u); card.classList.remove('editing'); f.remove(); };
@@ -433,32 +435,26 @@ function editor(card, r) {
     if (busy) return; busy = true;
     for (const b of f.querySelectorAll('button')) b.disabled = true;
     say.textContent = text; wake();
-    let got = 'no', last = ''; try { got = await publish(who.value, () => { const t = job(); last = t?.[0]?.[0].slice(0, 3).replace('-', '') ?? ''; return t; }); } catch { /* said below */ }
+    let got = 'no', last = ''; try { got = await publish(NAME.test(myName()) ? myName() : 'someone', () => { const t = job(); last = t?.[0]?.[0].slice(0, 3).replace('-', '') ?? ''; return t; }); } catch { /* said below */ }
     busy = false; for (const b of f.querySelectorAll('button')) b.disabled = false;
-    if (got !== 'ok') { say.textContent = got === 'full' ? 'There’s no room for more reviews.' : 'That didn’t save. Wait a minute and try again.'; play?.wrong(); return; }
+    if (got !== 'ok') { say.textContent = got === 'full' ? 'There’s no room for more.' : 'That didn’t save. Wait a minute and try again.'; play?.wrong(); return; }
     play?.saved(); close(); card.dataset.new = '1';
     if (!r) card.remove();
     repaint();
     const now = $('r' + last); if (now && !r) { now.hidden = false; now.scrollIntoView({ block: 'center' }); }
   };
-  const named = () => { who.value = who.value.trim().replace(/^@/, ''); if (NAME.test(who.value)) { myName(who.value); if ($('who')) $('who').value = who.value; return true; } say.textContent = 'Type your username. Only letters, numbers, dots, _ and - work.'; who.focus(); return false; };
   if (r && !base.has(r.id)) {
-    const rid = make('button', 'Remove review'); rid.type = 'button'; acts.append(rid);
-    rid.addEventListener('click', () => { if (named()) send('Removing…', () => [[r.id, { gone: true }], ...slots(r).filter(has).map(id => [id, { gone: true }])]); });
+    const rid = make('button', 'Remove'); rid.type = 'button'; acts.append(rid);
+    rid.addEventListener('click', () => send('Removing…', () => [[r.id, { gone: true }], ...slots(r).filter(has).map(id => [id, { gone: true }])]));
   }
   f.append(acts, say); say.classList.add('wide');
   f.addEventListener('submit', async e => {
     e.preventDefault(); if (busy) return;
-    const flat = s => s.replace(/[\s|]+/g, ' ').trim(), num = score.value.trim().replace(',', '.'), v = Number(num);
-    const d = { brand: flat(brand.value), name: flat(name.value), notes: notes.value.replace(/\r/g, '').trim(), date: date.value, score: num && v >= 0 && v <= 10 ? String(Math.round(v * 10) / 10) : '' };
-    const wrong = (i, t) => { say.textContent = t; i.focus(); };
-    if (!d.brand) return wrong(brand, 'It needs a brand.');
-    if (!d.name) return wrong(name, 'It needs a name.');
-    if (!d.score) return wrong(score, 'The score has to be from 0 to 10.');
-    if (!DAY.test(d.date)) return wrong(date, 'Pick a date.');
-    if (!named()) return;
-    const text = !r || KEYS.some(k => String(r[k]) !== d[k]);
-    if (!text && !change.size) { say.textContent = 'You haven’t changed anything yet.'; return; }
+    const t = title.value.replace(/[\s|]+/g, ' ').trim(), kept = r?.brand && t.startsWith(r.brand + ' - '), now = new Date();
+    // the score and the day stay as they were. Something new has no score and gets today.
+    const d = { score: String(r?.score ?? ''), date: r?.date ?? new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), brand: kept ? r.brand : '', name: kept ? t.slice(r.brand.length + 3) : t, notes: notes.value.replace(/\r/g, '').trim() };
+    const text = r ? KEYS.some(k => String(r[k] ?? '') !== d[k]) : !!(d.name || d.notes);
+    if (!text && !change.size) { say.textContent = r ? 'You haven’t changed anything yet.' : 'It’s still empty.'; return; }
     const imgs = []; for (const [k, c] of change) imgs.push([k, c === 'gone' ? { gone: true } : { img: b64(new Uint8Array(await c.blob.arrayBuffer())) }]);
     send('Saving…', () => {
       let id = r?.id;
@@ -466,11 +462,11 @@ function editor(card, r) {
       const list = imgs.map(([k, c]) => [`${id}-${k}`, c]);
       // a place somebody used before may still have their photos
       if (!r) for (const p of slots({ id })) if (has(p) && !list.some(l => l[0] === p)) list.push([p, { gone: true }]);
-      return text ? [[id, d], ...list] : list;
+      return text || !r ? [[id, d], ...list] : list;
     });
   });
   card.classList.add('editing'); card.replaceChildren(f);
-  if (!r) { cards.prepend(card); card.scrollIntoView({ block: 'start' }); } brand.focus({ preventScroll: true });
+  if (!r) { cards.prepend(card); card.scrollIntoView({ block: 'start' }); } title.focus({ preventScroll: true });
 }
 async function unlocked(sign, wall) {
   wallKey = wall; $('who').value = myName();
@@ -616,7 +612,13 @@ async function secret() {
     const b = make('button', 'Hide text', 'fold'); b.type = 'button'; document.body.append(b);
     b.addEventListener('click', () => { b.textContent = line.classList.toggle('wait') ? 'Show text' : 'Hide text'; });
   }
-  if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt; document.body.append(m); if (p.tap && line) tappable(m, line); }
+  if (p.img) { const m = new Image(); m.src = blobUrl(p.img); m.alt = p.alt;
+    if (p.save) {
+      // browsers only suggest a file name for "Save image as" when the picture sits in a link like this one. Clicking it does nothing.
+      const a = make('a', '', 'plain'); a.href = m.src; a.download = p.save; a.tabIndex = -1; a.append(m); document.body.append(a);
+      for (const e of ['click', 'auxclick']) a.addEventListener(e, x => x.preventDefault());
+    } else document.body.append(m);
+    if (p.tap && line) tappable(m, line); }
   if (p.fx) moving(p.fx);
   if (p.audio) {
     const m = make('audio'); m.controls = !p.loop && !p.once; m.loop = !!p.loop; m.src = blobUrl(p.audio); document.body.append(m);
